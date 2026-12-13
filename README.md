@@ -36,17 +36,22 @@ defaults, all caller-overridable:
 - **System-assigned identity**, so the service can pull from data sources (a Storage account, a
   Cognitive Services account) with its managed identity rather than a key. This is the retrieval side
   of a RAG pattern that pairs with the `cognitive-account` module.
+- **Shared private links** per service: the service's *own* outbound private connections to data
+  sources. This is how private RAG actually works: the service reaches a **private** Storage account
+  to index it, or a **private** Azure OpenAI / cognitive account for integrated vectorization
+  (embeddings), or Key Vault / Cosmos / SQL, without any of them being public. Each link is created
+  pending the target owner's approval.
 
-Scale with `partition_count` / `replica_count`, enable semantic ranking with `semantic_search_sku`,
-and let trusted Azure services in with `network_rule_bypass_option = "AzureServices"`. The resource
-group is passed by id and parsed.
+Scale with `partition_count` / `replica_count` (a `check` warns when a production-tier SKU has no
+query SLA), enable semantic ranking with `semantic_search_sku`, and let trusted Azure services in with
+`network_rule_bypass_option = "AzureServices"`. The resource group is passed by id and parsed.
 
 ## Usage
 
 ```hcl
 module "search_service" {
   source  = "libre-devops/search-service/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-ldo-uks-prd-001"]
   location          = "uksouth"
@@ -65,12 +70,22 @@ Because API keys are disabled, callers authenticate with Entra ID and need the a
 role (for example `Search Index Data Reader` or `Search Service Contributor`), granted with the
 `role-assignment` module.
 
+## Upgrading from 4.x
+
+Version 5 of this module requires azurerm `>= 5.0.0, < 6.0.0`. azurerm 5 changed nothing this module
+sets on `azurerm_search_service` or `azurerm_search_shared_private_link_service`, so the inputs are
+the same and a 4.x call works unchanged.
+
+azurerm 5 also registers no resource providers by default. The subscription needs `Microsoft.Search`
+registered; list it in the provider's `resource_providers_to_register`, as the examples do.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - a single basic service with the secure defaults.
 - [`examples/complete`](./examples/complete) - a service exercising the fuller surface: semantic
-  ranking, a scaled partition/replica count, a system-assigned identity, and the public endpoint
-  flagged on behind an `allowed_ips` allow-list with trusted-service bypass.
+  ranking, a system-assigned identity, the public endpoint flagged on behind an `allowed_ips`
+  allow-list with trusted-service bypass, and a shared private link to a Storage account so the
+  service can index that data privately.
 
 ## Developing
 
@@ -113,15 +128,15 @@ The Requirements, Providers, Inputs, Outputs, and Resources below are generated 
 ## Requirements
 
 | Name | Version |
-|------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.17.0, < 2.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.0.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Modules
 
@@ -130,14 +145,14 @@ No modules.
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azurerm_search_service.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/search_service) | resource |
 | [azurerm_search_shared_private_link_service.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/search_shared_private_link_service) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_location"></a> [location](#input\_location) | Azure region for the search services. | `string` | n/a | yes |
 | <a name="input_resource_group_id"></a> [resource\_group\_id](#input\_resource\_group\_id) | Resource id of the resource group to create the search services in. The name and subscription are parsed from it (pass the rg module's ids output). | `string` | n/a | yes |
 | <a name="input_search_services"></a> [search\_services](#input\_search\_services) | Azure AI Search services to create, keyed by service name. Secure defaults, all overridable:<br/>  - local\_authentication\_enabled = false   (Entra ID / RBAC only, admin and query API keys off)<br/>  - public\_network\_access\_enabled = false   (no public endpoint; pair with a private endpoint, or<br/>                                            set true with an allowed\_ips allow-list)<br/>  - identity.type = SystemAssigned          (so the service can pull from data sources, such as a<br/>                                            Storage account or a Cognitive Services account, using<br/>                                            its managed identity rather than a key)<br/><br/>Per-service fields:<br/>  sku                                       basic, standard, standard2, standard3,<br/>                                            storage\_optimized\_l1/l2, or free.<br/>  partition\_count / replica\_count           Scale out storage and query throughput.<br/>  hosting\_mode                              default, or highDensity (standard3 only).<br/>  semantic\_search\_sku                       free or standard to enable semantic ranking.<br/>  network\_rule\_bypass\_option                None (default) or AzureServices to let trusted Azure<br/>                                            services reach the service.<br/>  allowed\_ips                               Inbound IPv4 addresses / CIDRs allowed when public<br/>                                            access is enabled.<br/>  authentication\_failure\_mode               http401WithBearerChallenge or http403 (only meaningful<br/>                                            when local authentication is enabled).<br/>  customer\_managed\_key\_enforcement\_enabled  Require all indexes / synonym maps to use a CMK.<br/>  identity                                  Managed identity (SystemAssigned by default).<br/>  shared\_private\_links                      The service's outbound private connections to data<br/>                                            sources, keyed by connection name. Each has a<br/>                                            subresource\_name (for example "blob" for a Storage<br/>                                            account, "openai\_account" for an Azure OpenAI /<br/>                                            cognitive account, "vault" for Key Vault) and a<br/>                                            target\_resource\_id. This is how the service indexes<br/>                                            private data and reaches a private model for<br/>                                            integrated vectorization without a public path; the<br/>                                            connection is created pending the target owner's<br/>                                            approval. | <pre>map(object({<br/>    sku                                      = optional(string, "basic")<br/>    local_authentication_enabled             = optional(bool, false)<br/>    authentication_failure_mode              = optional(string)<br/>    public_network_access_enabled            = optional(bool, false)<br/>    allowed_ips                              = optional(list(string), [])<br/>    network_rule_bypass_option               = optional(string)<br/>    partition_count                          = optional(number, 1)<br/>    replica_count                            = optional(number, 1)<br/>    hosting_mode                             = optional(string, "default")<br/>    semantic_search_sku                      = optional(string)<br/>    customer_managed_key_enforcement_enabled = optional(bool)<br/><br/>    identity = optional(object({<br/>      type         = optional(string, "SystemAssigned")<br/>      identity_ids = optional(list(string))<br/>    }), {})<br/><br/>    shared_private_links = optional(map(object({<br/>      subresource_name   = string<br/>      target_resource_id = string<br/>      request_message    = optional(string, "Managed by Terraform")<br/>    })), {})<br/>  }))</pre> | `{}` | no |
@@ -146,7 +161,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_endpoints"></a> [endpoints](#output\_endpoints) | Map of service name to its search endpoint URL. |
 | <a name="output_identities"></a> [identities](#output\_identities) | Map of service name to its managed identity { principal\_id, tenant\_id } (principal\_id is populated for system-assigned identities). |
 | <a name="output_ids"></a> [ids](#output\_ids) | Map of service name to its resource id. |

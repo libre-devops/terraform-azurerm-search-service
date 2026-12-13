@@ -51,7 +51,7 @@ query SLA), enable semantic ranking with `semantic_search_sku`, and let trusted 
 ```hcl
 module "search_service" {
   source  = "libre-devops/search-service/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-ldo-uks-prd-001"]
   location          = "uksouth"
@@ -69,6 +69,15 @@ module "search_service" {
 Because API keys are disabled, callers authenticate with Entra ID and need the appropriate data-plane
 role (for example `Search Index Data Reader` or `Search Service Contributor`), granted with the
 `role-assignment` module.
+
+## Upgrading from 4.x
+
+Version 5 of this module requires azurerm `>= 5.0.0, < 6.0.0`. azurerm 5 changed nothing this module
+sets on `azurerm_search_service` or `azurerm_search_shared_private_link_service`, so the inputs are
+the same and a 4.x call works unchanged.
+
+azurerm 5 also registers no resource providers by default. The subscription needs `Microsoft.Search`
+registered; list it in the provider's `resource_providers_to_register`, as the examples do.
 
 ## Examples
 
