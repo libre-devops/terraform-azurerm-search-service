@@ -19,7 +19,7 @@ output "endpoints" {
 }
 
 output "identities" {
-  description = "Map of service name to its managed identity { principal_id, tenant_id } (principal_id is populated for system-assigned identities)."
+  description = "Map of service name to its managed identity { principal_id, tenant_id }: the system-assigned identity every service has by default (null where identity is None; principal_id is empty for UserAssigned only)."
   value = {
     for k, v in azurerm_search_service.this : k => try({
       principal_id = v.identity[0].principal_id

@@ -35,7 +35,9 @@ defaults, all caller-overridable:
   `private-endpoint` module), or set it `true` with an `allowed_ips` allow-list.
 - **System-assigned identity**, so the service can pull from data sources (a Storage account, a
   Cognitive Services account) with its managed identity rather than a key. This is the retrieval side
-  of a RAG pattern that pairs with the `cognitive-account` module.
+  of a RAG pattern that pairs with the `cognitive-account` module. Set `identity` for user-assigned
+  identities (`UserAssigned` or `"SystemAssigned, UserAssigned"` with `identity_ids`), or
+  `identity = { type = "None" }` for none.
 - **Shared private links** per service: the service's *own* outbound private connections to data
   sources. This is how private RAG actually works: the service reaches a **private** Storage account
   to index it, or a **private** Azure OpenAI / cognitive account for integrated vectorization
@@ -70,6 +72,20 @@ Because API keys are disabled, callers authenticate with Entra ID and need the a
 role (for example `Search Index Data Reader` or `Search Service Contributor`), granted with the
 `role-assignment` module.
 
+## Upgrading from 5.0.x to 5.1.0
+
+`identity` now takes the shape every Libre DevOps module uses. A service without `identity` still
+gets a system-assigned identity, so its plan does not change. What changes:
+
+- `identity = { type = "None" }` leaves a service with no identity. Before 5.1.0 there was no way
+  to opt out.
+- `identity.type` is required. `identity = {}`, which gave a system-assigned identity before,
+  fails the plan: remove the line (unset means SystemAssigned) or write
+  `identity = { type = "SystemAssigned" }`.
+- `identity.type` must be `None`, `SystemAssigned`, `UserAssigned` or
+  `"SystemAssigned, UserAssigned"`, and `identity_ids` is required for a `UserAssigned` type and not
+  allowed for the others. The plan checks both.
+
 ## Upgrading from 4.x
 
 Version 5 of this module requires azurerm `>= 5.0.0, < 6.0.0`. azurerm 5 changed nothing this module
@@ -83,7 +99,7 @@ registered; list it in the provider's `resource_providers_to_register`, as the e
 
 - [`examples/minimal`](./examples/minimal) - a single basic service with the secure defaults.
 - [`examples/complete`](./examples/complete) - a service exercising the fuller surface: semantic
-  ranking, a system-assigned identity, the public endpoint flagged on behind an `allowed_ips`
+  ranking, the default system-assigned identity, the public endpoint flagged on behind an `allowed_ips`
   allow-list with trusted-service bypass, and a shared private link to a Storage account so the
   service can index that data privately.
 

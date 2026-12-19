@@ -9,6 +9,14 @@ locals {
   rg                  = provider::azurerm::parse_resource_id(var.resource_group_id)
   resource_group_name = local.rg.resource_group_name
 
+  # System-assigned unless the caller says otherwise: identity = { type = "None" } opts out.
+  identities = {
+    for k, s in var.search_services : k => (
+      s.identity == null ? { type = "SystemAssigned", identity_ids = tolist(null) } :
+      s.identity.type == "None" ? null : s.identity
+    )
+  }
+
   # Flatten each service's shared private links to "<service>/<link>" keys.
   shared_private_links = merge([
     for svc_name, s in var.search_services : {
@@ -45,7 +53,7 @@ resource "azurerm_search_service" "this" {
   customer_managed_key_enforcement_enabled = each.value.customer_managed_key_enforcement_enabled
 
   dynamic "identity" {
-    for_each = each.value.identity != null ? [each.value.identity] : []
+    for_each = local.identities[each.key] == null ? [] : [local.identities[each.key]]
 
     content {
       type         = identity.value.type

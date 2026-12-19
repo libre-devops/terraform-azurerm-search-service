@@ -110,3 +110,60 @@ run "creates_shared_private_link" {
     error_message = "One shared private link should be created per nested map entry."
   }
 }
+
+# The identity is system-assigned unless the caller says otherwise.
+run "identity_none_omits_the_identity_block" {
+  command = plan
+
+  variables {
+    search_services = {
+      "srch-ldo-uks-tst-01" = { identity = { type = "None" } }
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_search_service.this["srch-ldo-uks-tst-01"].identity) == 0
+    error_message = "identity = { type = \"None\" } should omit the identity block."
+  }
+}
+
+run "user_assigned_identity_passes_through" {
+  command = plan
+
+  variables {
+    search_services = {
+      "srch-ldo-uks-tst-01" = {
+        identity = { type = "UserAssigned", identity_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-01/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-ldo-uks-tst-01"] }
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_search_service.this["srch-ldo-uks-tst-01"].identity[0].type == "UserAssigned" && length(azurerm_search_service.this["srch-ldo-uks-tst-01"].identity[0].identity_ids) == 1
+    error_message = "A caller's UserAssigned identity should reach the service unchanged."
+  }
+}
+
+run "rejects_an_unknown_identity_type" {
+  command = plan
+
+  variables {
+    search_services = {
+      "srch-ldo-uks-tst-01" = { identity = { type = "Systemassigned" } }
+    }
+  }
+
+  expect_failures = [var.search_services]
+}
+
+run "rejects_user_assigned_identity_without_identity_ids" {
+  command = plan
+
+  variables {
+    search_services = {
+      "srch-ldo-uks-tst-01" = { identity = { type = "UserAssigned" } }
+    }
+  }
+
+  expect_failures = [var.search_services]
+}

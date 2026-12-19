@@ -41,8 +41,9 @@ module "storage" {
 # Complete call: one basic search service exercising the fuller surface. The public endpoint is
 # flagged on behind an allowed_ips allow-list (the module default is public OFF; the examples turn it
 # on so the behaviour is demonstrable), semantic ranking is on at the free tier, trusted Azure
-# services may bypass the firewall, it carries a system-assigned identity for keyless data pulls, and
-# it opens a shared private link to the storage account so it can index that data privately.
+# services may bypass the firewall, it carries the default system-assigned identity for keyless data
+# pulls, and it opens a shared private link to the storage account so it can index that data
+# privately.
 module "search_service" {
   source = "../../"
 
@@ -59,8 +60,6 @@ module "search_service" {
       public_network_access_enabled = true
       network_rule_bypass_option    = "AzureServices"
       allowed_ips                   = ["203.0.113.0/24"]
-
-      identity = { type = "SystemAssigned" }
 
       # Outbound private connection to the storage account (created pending the account owner's
       # approval), so the service indexes it without a public path. Swap the target for a private

@@ -21,7 +21,9 @@ variable "search_services" {
       authentication_failure_mode               http401WithBearerChallenge or http403 (only meaningful
                                                 when local authentication is enabled).
       customer_managed_key_enforcement_enabled  Require all indexes / synonym maps to use a CMK.
-      identity                                  Managed identity (SystemAssigned by default).
+      identity                                  Managed identity: unset means SystemAssigned,
+                                                { type = "None" } means none, and UserAssigned or
+                                                "SystemAssigned, UserAssigned" take identity_ids.
       shared_private_links                      The service's outbound private connections to data
                                                 sources, keyed by connection name. Each has a
                                                 subresource_name (for example "blob" for a Storage
@@ -46,10 +48,11 @@ variable "search_services" {
     semantic_search_sku                      = optional(string)
     customer_managed_key_enforcement_enabled = optional(bool)
 
+    # Identity. Unset means SystemAssigned; type "None" means no identity.
     identity = optional(object({
-      type         = optional(string, "SystemAssigned")
+      type         = string
       identity_ids = optional(list(string))
-    }), {})
+    }))
 
     shared_private_links = optional(map(object({
       subresource_name   = string
@@ -71,9 +74,18 @@ variable "search_services" {
   validation {
     condition = alltrue([
       for s in values(var.search_services) :
-      s.identity == null ? true : contains(["SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], s.identity.type)
+      s.identity == null || contains(["None", "SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned"], try(s.identity.type, ""))
     ])
-    error_message = "identity.type must be SystemAssigned, UserAssigned, or \"SystemAssigned, UserAssigned\"."
+    error_message = "identity.type must be None, SystemAssigned, UserAssigned or \"SystemAssigned, UserAssigned\" (leave identity unset for SystemAssigned)."
+  }
+
+  validation {
+    condition = alltrue([
+      for s in values(var.search_services) : s.identity == null ? true : (
+        strcontains(try(s.identity.type, ""), "UserAssigned") ? length(coalesce(try(s.identity.identity_ids, null), [])) > 0 : length(coalesce(try(s.identity.identity_ids, null), [])) == 0
+      )
+    ])
+    error_message = "identity_ids is required for a UserAssigned identity type and not allowed for None or SystemAssigned."
   }
 
   validation {
