@@ -27,10 +27,15 @@ resource_policy "azurerm_search_service" "not_open_to_every_network" {
   locals {
     public_access_off = attrs.public_network_access_enabled == false
     has_allowed_ips   = attrs.allowed_ips != null ? core::length(attrs.allowed_ips) > 0 : false
+    # A range that ends in /0 is every address, whatever else is listed.
+    has_open_range = attrs.allowed_ips != null ? core::anytrue([for range in attrs.allowed_ips : core::endswith(range, "/0")]) : false
   }
 
   enforce {
-    condition     = core::anytrue([local.public_access_off, local.has_allowed_ips])
-    error_message = "Set public_network_access_enabled to false, or list the callers in allowed_ips, so that the service cannot be reached from every network."
+    condition = core::anytrue([
+      local.public_access_off,
+      core::alltrue([local.has_allowed_ips, !local.has_open_range]),
+    ])
+    error_message = "Set public_network_access_enabled to false, or list the callers in allowed_ips, with no range that ends in /0, so that the service cannot be reached from every network."
   }
 }

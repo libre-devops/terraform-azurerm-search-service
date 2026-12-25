@@ -112,7 +112,7 @@ every plan, whichever module or resource block a resource comes from.
 | Policy | Resource | What it asks for |
 |--------|----------|------------------|
 | `api_keys_off` | `azurerm_search_service` | Set `local_authentication_enabled` to false, so that the admin and query API keys stop working and only Microsoft Entra ID gives access. |
-| `not_open_to_every_network` | `azurerm_search_service` | Set `public_network_access_enabled` to false, or list the callers in `allowed_ips`, so that the service cannot be reached from every network. |
+| `not_open_to_every_network` | `azurerm_search_service` | Set `public_network_access_enabled` to false, or list the callers in `allowed_ips`, with no range that ends in /0, so that the service cannot be reached from every network. |
 
 They warn and never stop a run, and the module works the same without them. To use them, copy the
 folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on

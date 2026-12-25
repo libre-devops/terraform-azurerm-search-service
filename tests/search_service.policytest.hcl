@@ -53,6 +53,17 @@ resource "azurerm_search_service" "allowed_ips_left_out" {
   }
 }
 
+# One range that covers every address undoes the others.
+resource "azurerm_search_service" "allowed_ips_cover_everybody" {
+  expect_failure = true
+  attrs = {
+    sku                           = "basic"
+    local_authentication_enabled  = false
+    public_network_access_enabled = true
+    allowed_ips                   = ["203.0.113.0/24", "0.0.0.0/0"]
+  }
+}
+
 # A free service has no IP firewall and no private endpoints, so it is left alone.
 resource "azurerm_search_service" "free_service" {
   attrs = {
